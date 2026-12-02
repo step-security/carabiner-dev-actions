@@ -69,16 +69,39 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download and verify snappy
+      # ampel v1.3.10 lives in policylabs/ampel now but was built in
+      # carabiner-dev/ampel, so it downloads from the first organization and
+      # its provenance only verifies against the second.
+      - name: Download and verify a release built before its repository moved
         uses: ./install/download-and-verify
         with:
-          tool: snappy
-          version: v0.2.4
-          attestation-file: snappy-v0.2.4.provenance.json
+          tool: ampel
+          version: v1.3.10
+          install-dir: $HOME/org-test/moved
+          attestation-file: ampel-v1.3.10.provenance.json
 
-      - name: Verify snappy is on PATH
+      # The organization list is what decides which builders are trusted:
+      # the same release must be rejected when only the new one is listed.
+      - name: A release built outside the listed organizations is rejected
+        id: untrusted-org
+        continue-on-error: true
+        uses: ./install/download-and-verify
+        with:
+          tool: ampel
+          version: v1.3.10
+          install-dir: $HOME/org-test/untrusted
+          attestation-file: ampel-v1.3.10.provenance.json
+          orgs: policylabs
+
+      - name: Check the untrusted release was rejected
         shell: bash
-        run: snappy version
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::download-and-verify accepted a release built outside the listed organizations"
+            exit 1
+          fi
+        env:
+          OUTCOME: ${{ steps.untrusted-org.outcome }}
 
   test-ampel-verify:
     runs-on: ubuntu-latest
